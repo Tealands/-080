@@ -1,0 +1,236 @@
+\documentclass[a4paper,10pt]{jarticle}
+
+%%% ここから下は変更してはいけない %%%
+% ページスタイルの設定
+\setlength{\textheight}{25.5cm}
+\setlength{\textwidth}{18cm}
+\setlength{\oddsidemargin}{-10mm}
+\setlength{\topmargin}{-20mm}
+
+\usepackage[dvipdfmx]{graphicx}
+\usepackage{amssymb}
+\usepackage{listings}
+\lstset{
+	basicstyle=\ttfamily\scriptsize,
+	breaklines=true,
+	columns=fullflexible,
+	frame=none,
+	keepspaces=true,
+	showstringspaces=false
+}
+
+\def\baselinestretch{0.9}
+\newcommand{\bd}[1]{\mathbb{#1}}
+%%% ここまでは変更してはいけない %%%
+
+\begin{document}
+
+\begin{titlepage}
+	\begin{flushleft}
+	{\Large 工学部 情報工学科}
+	\end{flushleft}
+	\vspace{100pt}
+	\begin{center}
+		{\huge 2026年度 情報工学総合演習 最終レポート}\\
+		\vspace{40pt}
+		{\huge 演習題目：課題C}\\ \vspace{10pt}
+		{\huge フィジカルコンピューティング}\\
+		\vspace{100pt}
+		\begin{table}[hp]
+			\centering \LARGE
+			\begin{tabular}{rl}
+				グ ル ー プ & 2 \\
+				学 籍 番 号 & 24TI080 \\
+				氏 名 & 山本 疾風 \\
+				演習実施日 & 自： 2026年11月06日\\
+				           & 至： 2026年12月04日\\
+				最終レポート提出日 & 2026年12月10日\\
+				担 当 教 員 & 小室，小林，パリンヤ，鈴木，入山\\
+			\end{tabular}
+		\end{table}
+		\vfill
+	\end{center}
+\end{titlepage}
+
+\newpage
+
+\section{演習の概要}
+Arduinoと呼ばれる小型のマイコンボードにさまざまなセンサやアクチュエータを接続し，外界の状況を検知し，実世界に対して能動的に働きかけるシステムを作成する．
+自らシステムのアイデアを考え，作成したシステムを評価することを通してフィジカルコンピューティングについて実践的に学ぶ．
+また，本演習は情報工学総合演習課題Cサポートページ\cite{HP}をもとに取り組んだ．
+
+\section{演習の目的}
+小さなコンピュータ（組み込み用マイクロプロセッサ）に光や接触など外界の状況を感知するセンサ，モータやLEDなど外界に働きかけるアクチュエータを接続し，実世界に対して能動的に動作するフィジカルコンピューティングについて，その仕組みや実際に動作させ，評価することの難しさを学ぶ．
+
+\section{課題1}
+光量センサであるフォトレジスタを入力に用い，サーボモータを出力に用いたシステムを作成し，フォトレジスタに手をかざしたり離したりすることで，サーボモータがセンサの受信した度合いに応じた角度に動作するようArduinoをプログラムする．
+
+\subsection{実施内容}
+フォトレジスタを光量の入力，サーボモータを出力とするシステムを作成した．Arduinoでフォトレジスタの値を読み取り，その値に応じてサーボモータの角度を変えるようにした．フォトレジスタに当たる光の量を変えると読み取り値が変化し，それに合わせてモータが回転する．
+以下が実験で使用したコードである．
+
+\begin{lstlisting}[language=C]
+#include <Servo.h>
+
+Servo servo;
+const int servoPin = 9;
+int led = 13;
+int CdsPin = A0;
+
+void setup() {
+  servo.attach(servoPin);
+  pinMode(led, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  // 1. CdS セルの明るさを読み取る (0〜1023)
+  int brightness = analogRead(CdsPin);
+
+  // 2. 読み取った光の量に応じて角度 (0〜180 度) に変換
+  int angle = map(brightness, 0, 1023, 0, 180);
+
+  // 3. デバッグ用にシリアルモニタへ出力
+  Serial.print("Brightness: ");
+  Serial.print(brightness);
+  Serial.print(" -> Angle: ");
+  Serial.println(angle);
+
+  // 4. サーボを動かす
+  servo.write(angle);
+  delay(15);
+}
+\end{lstlisting}
+
+\subsection{実験結果}
+フォトレジスタに当たる光量を変化させ，その前後でサーボモータの向きが変わることを確認した．動作前後の様子を図\ref{fig:before}および図\ref{fig:after}に示す．
+
+\begin{figure}[htbp]
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=\hsize]{../images/before.png}
+\caption{\label{fig:before}動作前の状態（Before）}
+\end{minipage}
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=\hsize]{../images/after.png}
+\caption{\label{fig:after}光量変化後の状態（After）}
+\end{minipage}
+\end{figure}
+
+\subsection{考察}
+フォトレジスタの読み取り値に応じてサーボモータの角度が変わるため，光量の変化をモータの動きとして確認できた．一方，フォトレジスタの値は周囲の明るさにも影響されるため，意図した動作を得るには，設置環境に合わせて読み取り値とモータ角度の対応を調整する必要がある．
+
+\section{課題2}
+Arduino Uno，アナログジョイスティック，サーボモーター2台を用いて，投手側のサーボがランダムな間隔で投球動作を行い，打者側のサーボをジョイスティックで操作する野球ゲームを作成した．実装にはwokwi/BaseBall.inoとwokwi/diagram.jsonを用いた．
+
+製作したピッチャー側とバッター側のサーボ機構を図\ref{fig:pitcher}，図\ref{fig:batter}に示す．
+\begin{figure}[htbp]
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.95\hsize]{../images/pitcher.png}
+\caption{\label{fig:pitcher}ピッチャー側のサーボ機構}
+\end{minipage}
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.95\hsize]{../images/batter.png}
+\caption{\label{fig:batter}バッター側のサーボ機構}
+\end{minipage}
+\end{figure}
+
+\subsection{システムの構成}
+投球操作を受け付けると，投手側サーボは2〜10秒のランダムな待ち時間の後，90度から0度へ動いてから90度に戻る．投手側が戻った後は，ボールが飛ぶ時間として600ミリ秒待機し，次の投球操作を待つ．実際のボールの検知や軌道計算は行わず，サーボの動作と待ち時間で投球を表現する．
+
+ジョイスティックのX軸を打者側サーボの角度操作に用いる．X軸の読み取り値に応じて目標角度を0〜180度の範囲で変化させ，中央付近では90度を保つ．入力値は約1ミリ秒ごとに読み取り，サーボを目標角度へ追従させる．打者側の自動スイングは行わず，プレイヤーがスティックを左右に動かして打者の向きを調整する．
+
+\subsection{ジョイスティックの操作と挙動}
+ジョイスティックのX軸は打者側サーボの角度を連続的に調整する．読み取り値が492未満の場合は0〜492を0〜90度に，532より大きい場合は532〜1023を90〜180度に対応させる．492〜532の範囲では目標角度を90度とし，スティックを中央に戻すと打者側も中央位置に戻る．この中央の不感帯により，スティックがわずかに揺れても角度が変わりにくくなる．
+
+Y軸は投球と操作方向の切り替えに使う．Y軸を下方向（読み取り値100未満）へ倒すと投球を開始し，2〜10秒後に投手側サーボが動作する．Y軸を上方向（923より大きい値）へ倒すと，X軸と打者角度の対応を反転する．どちらの操作もスティックを中央付近（450〜575）へ戻すと再度入力できる．そのため，Y軸は倒したままでは連続操作されず，中央へ戻してから次の操作を行う．
+
+ジョイスティックの2軸を使うことで，打者角度の連続調整と投球・方向反転の指示を別々に行える．角度はシリアルモニター（9600 baud）にも500ミリ秒ごとに表示されるため，入力値と制御結果を確認できる．
+
+\subsection{スタジアムの設置予定地}
+野球ゲームのフィールドとして，段ボールで囲いを作ったスタジアム模型を用意した．図\ref{fig:stadium}に示すように，中央のプレー面を囲む構造とし，今後，ボールと2台のサーボを配置して動作を確認する予定である．サーボの取り付け位置や角度は，ボールが打者側へ移動しやすいよう模型に合わせて調整する．
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{FigStadium.png}
+\caption{\label{fig:stadium}野球ゲームのスタジアム設置予定地}
+\end{figure}
+
+\subsection{回路と配線}
+Wokwiの回路では，ジョイスティックのX軸出力をArduino UnoのA0，Y軸出力をA1に接続する．電源は5VとGNDに接続する．投手側サーボの信号線はD6，打者側サーボの信号線はD5に接続する．各部品の接続先を表\ref{table:wiring}に示す．
+
+\begin{table}[htbp]
+\caption{野球ゲームの配線}
+\label{table:wiring}
+\centering
+\begin{tabular}{|c|c|}
+\hline
+Arduino端子 & 接続先\\
+\hline
+A0 & ジョイスティックX軸出力\\
+\hline
+A1 & ジョイスティックY軸出力\\
+\hline
+D6 & 投手側サーボの信号線\\
+\hline
+D5 & 打者側サーボの信号線\\
+\hline
+5V，GND & ジョイスティックの電源\\
+\hline
+\end{tabular}
+\end{table}
+
+Wokwiを用いて回路配線と動作をシミュレーションした\cite{Wokwi}．実機でサーボ2台を動かす場合は電流不足によるリセットを避けるため，サーボ用の外部電源を使い，ArduinoとGNDを共通にする．
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{../images/diagram.png}
+\caption{\label{fig:wokwi}Wokwi上の野球ゲーム配線図}
+\end{figure}
+
+ジョイスティックの各方向に割り当てた操作を図\ref{fig:controller}に示す．
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{../images/controler.png}
+\caption{\label{fig:controller}ジョイスティックの操作説明図}
+\end{figure}
+
+\subsection{プログラムの動作}
+プログラムは，投球指示待ち，投球までの待ち時間，投手側サーボの往復動作，ボールの飛行待ちを状態として管理する．投手側サーボは90度から0度へ10度ずつ5ミリ秒間隔で移動し，その後90度へ戻る．打者側サーボはX軸の値を読み取って目標角度を更新し，1度ずつ目標角度に近づける．投球指示はY軸を下方向へ倒すか，シリアルモニターから改行付きでGOを送ることで行う．Y軸上方向の操作またはREVERSEコマンドでX軸とサーボ角度の対応を反転できる．シリアルモニターからSTOPを送ると一時停止し，STARTを送ると停止中の経過時間を考慮して再開する．
+
+\subsection{プログラムリスト}
+以下に，野球ゲームで使用したBaseBall.inoの全コードを示す．
+
+\lstinputlisting[language=C,caption={野球ゲームプログラム},basicstyle=\ttfamily\scriptsize]{../wokwi/BaseBall.ino}
+
+\clearpage
+\subsection{動作確認と考察}
+打者側サーボは投球中もX軸の操作に追従するため，プレイヤーは投球を待つ間に打者の向きを調整できる．スティックの中心値には個体差やシミュレータ上の揺れがあるため，492〜532の中央不感帯を設け，さらにY軸の操作後は中央付近へ戻るまで再入力を受け付けないようにした．このヒステリシスにより，閾値付近で投球や方向反転が繰り返し発生することを抑えている．なお，本システムは実際のボールを検知しないため，600ミリ秒の飛行時間中に打球判定は行わない．
+
+完成したスタジアムを図\ref{fig:stadium-complete}に示す．
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{../images/stadium.png}
+\caption{\label{fig:stadium-complete}完成した野球ゲームのスタジアム}
+\end{figure}
+
+\clearpage
+\section{まとめ}
+Arduinoを用いてフィジカルコンピューティングを行った．課題1では光量センサーの読み取り値に応じてサーボモーターの角度を変化させ，課題2ではジョイスティックのX軸で打者側サーボを操作し，Y軸で投球と操作方向の反転を指示する野球ゲームを作成した．2軸の入力を役割ごとに分け，入力の中央付近に不感帯を設けることで，直感的な操作と安定した制御を実現した．
+
+\section*{感想}
+これまではプログラムを組んでOS上で実行するだけであったが，実際に物理的な動きに反映させたのは初めてであった．実際にサーボモーターや導線に触れたり，配線図を書いてみたりと，モノづくり的な視野を広げるのにいい機会になった．
+
+\bibliographystyle{unsrt}
+\begin{thebibliography}{9}
+\bibitem{HP}
+情報工学総合演習課題Cサポートページ(WebClass),参照2019年10月24日．
+
+\bibitem{Wokwi}
+Wokwi, “Wokwi Online Simulator,” https://wokwi.com/,参照2026年12月3日．
+\end{thebibliography}
+
+\end{document}

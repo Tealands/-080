@@ -1,0 +1,240 @@
+\documentclass[a4paper,10pt]{jarticle}
+
+%%% ここから下は変更してはいけない %%%
+% ページスタイルの設定
+\setlength{\textheight}{25.5cm}		% 本文領域の高さ
+\setlength{\textwidth}{18cm}		% 本文領域の横幅
+\setlength{\oddsidemargin}{-10mm}	% 奇数(右)ページの左余白
+\setlength{\topmargin}{-20mm}		% ページ上端の余白
+
+\usepackage[dvipdfmx]{graphicx}		% PNGやJPGファイル表示をできるようする
+\usepackage{amssymb} % AMS のシンボル R, C を使うため \mathbb
+
+
+% 行間の設定
+\def\baselinestretch{0.9}
+
+\newcommand{\bd}[1]{\mathbb{#1}}
+
+%%% ここまでは変更してはいけない %%%
+
+
+
+% 本文の記載　　==== ここから =====
+\begin{document}	% 削除してはいけない
+
+% 表紙ページの作成　ここから　(削除してはいけないが，必要な個所は修正可)
+\begin{titlepage}
+	\begin{flushleft}
+	{\Large 工学部 情報工学科}
+	\end{flushleft}
+	\vspace{100pt}
+	\begin{center}
+		{\huge 2026年度 情報工学総合演習 事前レポート}\\	%　※事前レポートの時はこちらを利用
+		%{\huge 2026年度 情報工学総合演習 レポート}\\		% ※レポートの時はこちらを利用
+		\vspace{40pt}
+		{\huge 演習題目：課題C}\\ \vspace{10pt}
+		{\huge フィジカルコンピューティング}\\
+		\vspace{100pt}
+		\begin{table}[hp]
+			\centering \LARGE
+			\begin{tabular}{rl}
+				グ ル ー プ    & G* \\					% ※自分のグループ番号を記入	
+				学 籍 番 号    & **TI*** \\			% ※自分の学籍番号を記入
+				氏 名          & 埼玉 太郎 \\			% ※自分の氏名を記入
+				演習実施日     & 自： 202*年**月**日\\	% ※演習を開始した日付を記入
+				               & 至： 202*年**月**日\\% ※演習を終了した日付を記入
+				レポート提出日 &  202*年**月**日\\		% ※レポート提出日付を記入
+				担 当 教 員 & 小室，小林，パリンヤ，鈴木，入山\\
+			\end{tabular}
+		\end{table}
+		\vfill
+	\end{center}
+\end{titlepage}
+% 表紙ページの作成　ここまで　(削除してはいけないが，必要な個所は修正可)
+
+\newpage
+
+
+\section{演習の概要}
+
+Arduinoと呼ばれる小型のマイコンボードにさまざまなセンサやアクチュエータを接続し，外界の状況を検知し，実世界に対して能動的に働きかけるシステムを作成する．
+自らシステムのアイデアを考え，作成したシステムを評価することを通してフィジカルコンピューティングについて実践的に学ぶ．
+また，本演習は情報工学総合演習課題Cサポートページ\cite{HP}をもとに取り組んだ．
+
+
+\section{演習の目的}
+
+小さなコンピュータ（組み込み用マイクロプロセッサ）に光や接触など外界の状況を感知するセンサ，モータやLEDなど外界に働きかけるアクチュエータを接続し，実世界に対して能動的に動作するフィジカルコンピューティングについて，その仕組みや実際に動作させ，評価することの難しさを学ぶ．
+
+
+\section{課題1}
+
+光量センサであるフォトレジスタを入力に用い，サーボモータを出力に用いたシステムを作成し， フォトレジスタに手をかざしたり離したりすることで， サーボモータが指定された角度に動作するようArduinoをプログラムする．
+
+
+\subsection{実施内容}
+
+フォトレジスタが検知した光量を判定して，LEDが点灯するシステムを作成した．
+基盤の5Vとブレッドボードの＋をジャンパワイヤで繋ぎ，そこからLEDとフォトレジスタにそれぞれ接続した．
+それぞれが動作するようにスライドのサンプル回路を参考に作成した．
+それぞれの回路の終端部分をブレッドボードの‐の列に設置し，基板上のGNDと‐の列を繋いだ．
+作成した回路を図\ref{fig:sample1}に示す．また，作成したプログラムを図\ref{fig:sample2}に示す．
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.5\textwidth]{FigSample1.png}
+	\caption{\label{fig:sample1}作成した回路}
+\end{figure}
+
+
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.5\textwidth]{FigSample2.png}
+	\caption{\label{fig:sample2}作成したプログラム}
+\end{figure}
+
+
+\subsection{実験}
+
+図\ref{fig:sample3}，\ref{fig:sample4}のように手をかざすとLEDが消灯し，手を離すとLEDが点灯することが確認できた．
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.5\textwidth]{FigSample3.png}
+	\caption{\label{fig:sample3}実験(手をかざした時にLEDが消灯する)}
+\end{figure}
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.5\textwidth]{FigSample4.png}
+	\caption{\label{fig:sample4}実験(手を離した時にLEDが点灯する)}
+\end{figure}
+
+
+\subsection{考察}
+
+手をかざすと光量が減り，フォトレジスタの電圧測定値が低下するが，この閾値を調整しないと上手く動作しなかった．この値は明るい部屋や暗めの部屋など，周囲の明るさによっても変動すると考えられる．
+
+
+\section{課題2}
+
+Arduinoを用いたシステム開発を行う．また，開発するシステムで満たす目標・目的を設定し，実験により開発したシステムを評価する．
+
+
+\subsection{システムの概要}
+
+近年，プロ・アマチュア問わず盛んに行われているライブ配信における遠隔視聴者にとって，現地の演者・観客との間に生じる一体感や臨場感，ライブへの参加性は， コンテンツの体験の質にも影響する大切な要素である．本稿では，ライブへの参加性を向上させる「遠隔ライブ参加システム」を開発した．実験の結果，本システムの有効性を確認した．
+
+
+\subsection{システムの目的}
+
+近年，インターネット，情報技術の進歩及び通信の高速・容量化に伴い，音楽ライブを始めとする様々なエンタテインメントコンテンツがインターネットを通じて遠隔地へと配信される機会が多くなっている．また，ライブ映像を遠隔地の映画館などで上映する，ライブビューイングと呼ばれる催しも増えている．しかし，このような遠隔ライブにおける遠隔視聴者にとっては，臨場感や自分の応援が演者に伝わっているという感覚が現地ライブと比べて持ちづらく，演者・現地の観客との一体感やライブへの参加性が生まれづらいといった問題点がある． そこでこの問題を解決するために， LEDと振動モータ , 加速度センサを内蔵したペンライト型デバイス\cite{live}（以下，「インタラクティブペンライト」と表記する）を用いることで，演者の演技を振動・光として体感でき，さらには聴衆の応援を演者の電飾衣装
+を光らせることで反映できる本システムを提案する．
+
+
+\subsection{遠隔ライブ参加システム}
+
+今回作成した 「遠隔ライブ参加システム」の概念図を図\ref{fig:sample5}に示す．ライブ映像は，配信映像上に視聴者のコメントを流すことのできるライブ配信サイト，“ニコニコ生放送\cite{nicovideo}”を通じて配信される．演者の動きは，遠隔視聴者の持つ「インタラクティブペンライト」へ振動として，視聴している配信映像と同期して反映される（図\ref{fig:sample5}の左のフロー）．また，同デバイスが振られると，映像上に流れるコメントや舞台装置に反映される（図\ref{fig:sample5}の右のフロー）．
+
+開発したペンライト型デバイス「インタラクティブペンライト」を図\ref{fig:sample6}に示す．このデバイスは市販のペンライト（King Blade X10III,RUIFANJAPAN LTD．）を基に，加速度センサ，送受信機，振動モータを内蔵させたものとなっている．同デバイスは，制御用PCから無線で伝送されるコマンドにより，LEDの色や発光強度，振動モータの振動強度を自由に変更可能である．また，内蔵された加速度センサの値を制御用PCに送信できる．これらの無線通信にはZigbeeに準拠した2.4GHz 無線通信規格 TWE-LITE（モノ ワイヤレス株式会社）を使用している．
+
+画面に流れるコメントの先頭にはデバイス毎に割り振られた記号がつけられており，遠隔視聴者一人ひとりが自分に対応するコメントが分かるようにしている．また，現地ではそれらコメントを集計し，コメントをしているユーザ数に応じて舞台装置（今回はシャボン玉を放出するバブルマシンを使用した）が動作する．舞台装置の利用が難しい場面などでは，舞台の背景としてコメントに応じて生成したCG映像を表示するようにすることもできる．
+
+\begin{figure}[htb]
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.75\textwidth]{FigSample5.png}
+\caption{\label{fig:sample5}インタラクティブペンライトの概念図}
+\end{minipage}
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.75\textwidth]{FigSample6.png}
+\caption{\label{fig:sample6}使用したセンサやモータ等}
+\end{minipage}
+\end{figure}
+
+
+図\ref{fig:sample7}に作成したプログラムを示す．
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.5\textwidth]{FigSample2.png}
+	\caption{\label{fig:sample7}作成したプログラム(一部抜粋)}
+\end{figure}
+
+
+\subsection{実験・考察}
+
+実験は，埼玉大学の建物内で行った．実際のライブは建物の1Fで，提案手法を用いた遠隔視聴は同建物内の4Fで行った．実験では，本学のアイドルコピーダンスサークル “SKR48''のメンバー2名に演者をお願いした．被験者には4人1組で「遠隔ライブ参加システム」を利用してライブの遠隔視聴をしてもらい，実験は2回（被験者計8人, 男子大学生）行った．また，現地にも観客を配置し，遠隔視聴する映像内に現地の観客らが映り込むようにカメラの位置を調整した．建物内での実験であるため，舞台装置（バブルマシン）は使わず，従来それらが起動するタイミングで，代わりのCG映像が演者の背後のスクリーンに映し出されるようにした．図\ref{fig:sample8}は実験中の様子を示したものである．システムの評価は，実験後のアンケート及び，実験中の被験者たちを撮影したビデオによって行った．
+
+ライブ終了後，被験者へ表\label{アンケート項目}に示す設問に対して，「通常のペンライト」を用いた場合と「インタラクティブペンライト」を用いた場合，それぞれについての7段階評価のアンケート（「どちらでもない」を4，「全くそう思わない」を1，「非常にそう思う」を7とする）を行い，自由記述も実施した．また，「 通常のペンライトとインタラクティブペンライトのどちらをまた使いたいと思うか」という質問にも回答をお願いした． アンケート項目を表\ref{table:questionnaire}に，アンケート結果を図\ref{fig:sample9}に示す．図\ref{fig:sample9}より，Q2以外の項目でインタラクティブペンライトが有意に高いスコアとなった．このことから，インタラクティブペンライトは遠隔地からのライブ参加に有効であることが分かった．
+
+\begin{table}[htb]
+\caption{アンケート項目}
+\label{table:questionnaire}
+\centering
+\begin{tabular}{|c|c|}
+\hline
+番号&設問\\
+\hline
+Q1&ペンライトを使用することで臨場感を感じたか\\
+\hline
+Q2&ライブに集中することはできたか\\
+\hline
+Q3&応援するメンバーとの一体感を感じたか\\
+\hline
+Q4&映像に映る遠隔地のライブ参加者との一体感を感じたか\\
+\hline
+Q5&自分がライブに参加している感覚を感じたか\\
+\hline
+Q6&自分の応援が応援するメンバーに伝わったと感じたか\\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[htb]
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.75\textwidth]{FigSample8.png}
+\caption{\label{fig:sample8}実験(映像上にコメントが流れる様子)}
+\end{minipage}
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.75\textwidth]{FigSample9.png}
+\caption{\label{fig:sample9}アンケート結果}
+\end{minipage}
+\end{figure}
+
+\section{まとめ}
+
+Arduinoを用いてフィジカルコンピューティングを行った．課題2では光や振動を用いて，演者の動きの情報や応援の動きの情報を双方向に伝えあうシステムを開発し実験ではその有効性を示した．
+
+\section*{感想}
+これまではプログラムを組んでOS上で実行するだけであったが，実際に物理的な動きに反映させたのは初めてであった．C言語とは違う言語に触れたり，配線図を書いてみたりと，新たな知見を深めるきっかけとなった．
+
+% 参考文献を書く場合，残す　ここから
+\bibliographystyle{unsrt}
+\begin{thebibliography}{9}
+\bibitem{HP}
+情報工学総合演習課題Cサポートページ(WebClass),参照2019年10月24日.
+
+\bibitem{live}
+大津耕陽,福島史康,高橋秀和,平原実留,福田悠人,小林貴訓,久野義徳,山崎敬一.
+Affinity Live：演者と観客の一体感を増強する双方向ライブ支援システム.情報処理学会論文誌,Vol.59,No.11,pp.2019-2029,2018.
+
+\bibitem{nicovideo}
+ニコニコ生放送(http://live.nicovideo.jp/),参照2019年10月24日.
+
+
+%\bibitem{book}
+%著者名, ``本のタイトル'', 出版社名, 発行年．
+
+%\bibitem{article}
+%著者名, 雑誌名, 巻(号), ページ, 発行年．
+
+\end{thebibliography}
+% 参考文献を書く場合，残す　ここまで
+
+\end{document}	% 削除してはいけない
