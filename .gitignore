@@ -1,0 +1,58 @@
+# Documents
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+
+# Audio
+*.mp3
+*.wav
+*.aac
+*.flac
+*.ogg
+
+# Archives
+*.zip
+*.tar
+*.gz
+*.bz2
+*.xz
+*.7z
+*.rar
+
+# Compiled files
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.class
+*.pyc
+
+# LaTeX build files
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.dvi
+*.log
+
+# macOS metadata
+.DS_Store
+._*
+__MACOSX/
+
+# Windows metadata
+*Zone.Identifier
