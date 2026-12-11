@@ -23,6 +23,8 @@
 \newcommand{\bd}[1]{\mathbb{#1}}
 %%% ここまでは変更してはいけない %%%
 
+\usepackage{float}
+
 \begin{document}
 
 \begin{titlepage}
@@ -71,41 +73,295 @@ Arduinoと呼ばれる小型のマイコンボードにさまざまなセンサ�
 
 \begin{lstlisting}[language=C]
 #include <Servo.h>
+#include <string.h>
 
-Servo servo;
-const int servoPin = 9;
-int led = 13;
-int CdsPin = A0;
+const uint8_t JOYSTICK_X_PIN = A0;
+const uint8_t JOYSTICK_Y_PIN = A1;
+const uint8_t PITCHER_SERVO_PIN = 6;
+const uint8_t BATTER_SERVO_PIN = 5;
+
+const int SERVO_HOME_DEG = 90;
+const int PITCHER_START_DEG = 90;
+const int PITCHER_SWING_DEG = 0;
+const int JOYSTICK_LEFT_THRESHOLD = 492;
+const int JOYSTICK_RIGHT_THRESHOLD = 532;
+const int JOYSTICK_Y_NEGATIVE_TRIGGER_THRESHOLD = 100;
+const int JOYSTICK_Y_POSITIVE_TRIGGER_THRESHOLD = 923;
+const int JOYSTICK_Y_CENTER_LOW_THRESHOLD = 450;
+const int JOYSTICK_Y_CENTER_HIGH_THRESHOLD = 575;
+
+const unsigned long PITCHER_STEP_INTERVAL_MS = 5;
+const unsigned long BATTER_STEP_INTERVAL_MS = 0;
+const int PITCHER_STEP_DEG = 10;
+const int BATTER_STEP_DEG = 1;
+const unsigned long JOYSTICK_UPDATE_INTERVAL_MS = 1;
+const unsigned long JOYSTICK_LOG_INTERVAL_MS = 500;
+const unsigned long BALL_FLIGHT_MS = 600;
+const unsigned long MIN_PITCH_DELAY_MS = 2000;
+const unsigned long MAX_PITCH_DELAY_MS = 10000;
+const unsigned long STOPPED_LOOP_DELAY_MS = 10;
+
+enum GameState {
+  WAITING_FOR_GO,
+  WAITING_FOR_PITCH,
+  PITCHING,
+  PITCHER_RETURNING,
+  BALL_IN_FLIGHT
+};
+
+enum JoystickYDirection {
+  JOYSTICK_Y_NEGATIVE = -1,
+  JOYSTICK_Y_CENTERED = 0,
+  JOYSTICK_Y_POSITIVE = 1
+};
+
+Servo pitcherServo;
+Servo batterServo;
+
+GameState gameState = WAITING_FOR_GO;
+int pitcherAngle = PITCHER_START_DEG;
+int batterAngle = SERVO_HOME_DEG;
+int batterTargetAngle = SERVO_HOME_DEG;
+int pitchTargetAngle = PITCHER_SWING_DEG;
+int joystickXValue = 0;
+int joystickYValue = 0;
+JoystickYDirection joystickYDirection = JOYSTICK_Y_CENTERED;
+bool joystickMappingReversed = false;
+
+unsigned long stateStartedAt = 0;
+unsigned long nextPitchAt = 0;
+unsigned long lastPitcherStepAt = 0;
+unsigned long lastBatterStepAt = 0;
+unsigned long lastJoystickUpdateAt = 0;
+unsigned long lastJoystickLogAt = 0;
+unsigned long stoppedAt = 0;
+
+bool controllerRunning = true;
+char commandBuffer[12];
+uint8_t commandLength = 0;
+bool commandOverflow = false;
+
+bool advanceServo(Servo &servo, int &currentAngle, int targetAngle,
+                  unsigned long &lastStepAt, unsigned long now,
+                  unsigned long stepIntervalMs, int stepDegrees) {
+  if (currentAngle == targetAngle) {
+    return true;
+  }
+  if (now - lastStepAt < stepIntervalMs) {
+    return false;
+  }
+
+  lastStepAt = now;
+  const int remainingDegrees = targetAngle - currentAngle;
+  if (remainingDegrees > stepDegrees) {
+    currentAngle += stepDegrees;
+  } else if (remainingDegrees < -stepDegrees) {
+    currentAngle -= stepDegrees;
+  } else {
+    currentAngle = targetAngle;
+  }
+  servo.write(currentAngle);
+  return currentAngle == targetAngle;
+}
+
+void scheduleNextPitch(unsigned long now) {
+  nextPitchAt = now + random(MIN_PITCH_DELAY_MS, MAX_PITCH_DELAY_MS + 1);
+}
+
+void toggleJoystickMapping() {
+  joystickMappingReversed = !joystickMappingReversed;
+  Serial.print(F("Joystick mapping: "));
+  Serial.println(joystickMappingReversed ? F("reversed.") : F("normal."));
+}
+
+void requestPitch() {
+  if (!controllerRunning) {
+    Serial.println(F("Controller is stopped. Send START before GO."));
+  } else if (gameState == WAITING_FOR_GO) {
+    scheduleNextPitch(millis());
+    gameState = WAITING_FOR_PITCH;
+    Serial.println(F("GO received. Pitch scheduled after a random 2-10 second delay."));
+  } else {
+    Serial.println(F("Pitch already scheduled or in progress."));
+  }
+}
+
+void updateBatterTargetFromJoystick(unsigned long now) {
+  if (now - lastJoystickUpdateAt < JOYSTICK_UPDATE_INTERVAL_MS) {
+    return;
+  }
+
+  lastJoystickUpdateAt = now;
+  joystickXValue = analogRead(JOYSTICK_X_PIN);
+  joystickYValue = analogRead(JOYSTICK_Y_PIN);
+
+  if (joystickYDirection == JOYSTICK_Y_CENTERED) {
+    if (joystickYValue < JOYSTICK_Y_NEGATIVE_TRIGGER_THRESHOLD) {
+      joystickYDirection = JOYSTICK_Y_NEGATIVE;
+      requestPitch();
+    } else if (joystickYValue > JOYSTICK_Y_POSITIVE_TRIGGER_THRESHOLD) {
+      joystickYDirection = JOYSTICK_Y_POSITIVE;
+      toggleJoystickMapping();
+    }
+  } else if (joystickYValue >= JOYSTICK_Y_CENTER_LOW_THRESHOLD &&
+             joystickYValue <= JOYSTICK_Y_CENTER_HIGH_THRESHOLD) {
+    joystickYDirection = JOYSTICK_Y_CENTERED;
+  }
+
+  if (joystickXValue < JOYSTICK_LEFT_THRESHOLD) {
+    batterTargetAngle = map(joystickXValue, 0, JOYSTICK_LEFT_THRESHOLD,
+                            0, SERVO_HOME_DEG);
+  } else if (joystickXValue > JOYSTICK_RIGHT_THRESHOLD) {
+    batterTargetAngle = map(joystickXValue, JOYSTICK_RIGHT_THRESHOLD, 1023,
+                            SERVO_HOME_DEG, 180);
+  } else {
+    batterTargetAngle = SERVO_HOME_DEG;
+  }
+
+  if (joystickMappingReversed) {
+    batterTargetAngle = 180 - batterTargetAngle;
+  }
+
+  if (now - lastJoystickLogAt >= JOYSTICK_LOG_INTERVAL_MS) {
+    lastJoystickLogAt = now;
+    Serial.print(F("Joystick X: "));
+    Serial.print(joystickXValue);
+    Serial.print(F(", Y: "));
+    Serial.print(joystickYValue);
+    Serial.print(F(", batter target: "));
+    Serial.print(batterTargetAngle);
+    Serial.println(F(" deg"));
+  }
+}
+
+void processSerialCommands() {
+  while (Serial.available() > 0) {
+    char ch = Serial.read();
+
+    if (ch == '\r' || ch == '\n') {
+      commandBuffer[commandLength] = '\0';
+      if (commandOverflow) {
+        Serial.println(F("Command too long."));
+      } else if (strcmp(commandBuffer, "REVERSE") == 0) {
+        toggleJoystickMapping();
+      } else if (strcmp(commandBuffer, "GO") == 0) {
+        requestPitch();
+      } else if (strcmp(commandBuffer, "STOP") == 0) {
+        if (controllerRunning) {
+          controllerRunning = false;
+          stoppedAt = millis();
+          Serial.println(F("Stopped. Send START to resume."));
+        }
+      } else if (strcmp(commandBuffer, "START") == 0) {
+        if (!controllerRunning) {
+          const unsigned long now = millis();
+          const unsigned long pauseDuration = now - stoppedAt;
+          nextPitchAt += pauseDuration;
+          stateStartedAt += pauseDuration;
+          lastPitcherStepAt = now;
+          lastBatterStepAt = now;
+          lastJoystickUpdateAt = now;
+          lastJoystickLogAt = now;
+          controllerRunning = true;
+          Serial.println(F("Resumed."));
+        }
+      } else if (commandLength > 0) {
+        Serial.println(F("Unknown command. Send GO, REVERSE, STOP, or START."));
+      }
+
+      commandLength = 0;
+      commandOverflow = false;
+      continue;
+    }
+
+    if (ch >= 'a' && ch <= 'z') {
+      ch = ch - 'a' + 'A';
+    }
+    if (commandLength < sizeof(commandBuffer) - 1) {
+      commandBuffer[commandLength++] = ch;
+    } else {
+      commandOverflow = true;
+    }
+  }
+}
 
 void setup() {
-  servo.attach(servoPin);
-  pinMode(led, OUTPUT);
   Serial.begin(9600);
+  pinMode(JOYSTICK_X_PIN, INPUT);
+  pinMode(JOYSTICK_Y_PIN, INPUT);
+
+  pitcherServo.attach(PITCHER_SERVO_PIN);
+  batterServo.attach(BATTER_SERVO_PIN);
+  pitcherServo.write(pitcherAngle);
+  batterServo.write(batterAngle);
+
+  randomSeed(analogRead(JOYSTICK_X_PIN) + micros());
+  Serial.println(F("Baseball game ready."));
+  Serial.println(F("Send GO to schedule a pitch after a random 2-10 second delay."));
+  Serial.println(F("Pitcher swings from 90 to 0 deg, then returns to 90 deg."));
+  Serial.println(F("Joystick Y positive: REVERSE; negative: GO."));
+  Serial.println(F("Batter neutral position: 90 deg."));
+  Serial.println(F("Joystick maps left to 0 deg and right to 180 deg."));
+  Serial.println(F("Serial commands: GO / REVERSE / STOP / START (send with newline)."));
 }
 
 void loop() {
-  // 1. CdS セルの明るさを読み取る (0〜1023)
-  int brightness = analogRead(CdsPin);
+  processSerialCommands();
+  if (!controllerRunning) {
+    delay(STOPPED_LOOP_DELAY_MS);
+    return;
+  }
 
-  // 2. 読み取った光の量に応じて角度 (0〜180 度) に変換
-  int angle = map(brightness, 0, 1023, 0, 180);
+  const unsigned long now = millis();
+  updateBatterTargetFromJoystick(now);
 
-  // 3. デバッグ用にシリアルモニタへ出力
-  Serial.print("Brightness: ");
-  Serial.print(brightness);
-  Serial.print(" -> Angle: ");
-  Serial.println(angle);
+  advanceServo(batterServo, batterAngle, batterTargetAngle,
+               lastBatterStepAt, now, BATTER_STEP_INTERVAL_MS,
+               BATTER_STEP_DEG);
 
-  // 4. サーボを動かす
-  servo.write(angle);
-  delay(15);
+  switch (gameState) {
+    case WAITING_FOR_GO:
+      break;
+
+    case WAITING_FOR_PITCH:
+      if (now - nextPitchAt < 0x80000000UL) {
+        pitchTargetAngle = PITCHER_SWING_DEG;
+        gameState = PITCHING;
+        Serial.println(F("Pitcher swings."));
+      }
+      break;
+
+    case PITCHING:
+      if (advanceServo(pitcherServo, pitcherAngle, pitchTargetAngle,
+                       lastPitcherStepAt, now, PITCHER_STEP_INTERVAL_MS,
+                       PITCHER_STEP_DEG)) {
+        gameState = PITCHER_RETURNING;
+      }
+      break;
+
+    case PITCHER_RETURNING:
+      if (advanceServo(pitcherServo, pitcherAngle, PITCHER_START_DEG,
+                       lastPitcherStepAt, now, PITCHER_STEP_INTERVAL_MS,
+                       PITCHER_STEP_DEG)) {
+        stateStartedAt = now;
+        gameState = BALL_IN_FLIGHT;
+      }
+      break;
+
+    case BALL_IN_FLIGHT:
+      if (now - stateStartedAt >= BALL_FLIGHT_MS) {
+        gameState = WAITING_FOR_GO;
+        Serial.println(F("Ball arrived. Send GO for the next pitch."));
+      }
+      break;
+  }
 }
 \end{lstlisting}
 
 \subsection{実験結果}
-フォトレジスタに当たる光量を変化させ，その前後でサーボモータの向きが変わることを確認した．動作前後の様子を図\ref{fig:before}および図\ref{fig:after}に示す．
+フォトレジスタに当たる光量を変化させ，その前後でサーボモータの向きが変わることを確認した．動作前後の様子を図\ref{fig:before}および図\ref{fig:after}に示す．確かに光量が多い(センサを塞いでいないとき)は開いた角度が大きく，光量が少ない(センサを遮ったとき)は角度が小さくなることが分かる．
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \begin{minipage}{0.48\hsize}
 \centering
 \includegraphics[width=\hsize]{../images/before.png}
@@ -122,40 +378,19 @@ void loop() {
 フォトレジスタの読み取り値に応じてサーボモータの角度が変わるため，光量の変化をモータの動きとして確認できた．一方，フォトレジスタの値は周囲の明るさにも影響されるため，意図した動作を得るには，設置環境に合わせて読み取り値とモータ角度の対応を調整する必要がある．
 
 \section{課題2}
-Arduino Uno，アナログジョイスティック，サーボモーター2台を用いて，投手側のサーボがランダムな間隔で投球動作を行い，打者側のサーボをジョイスティックで操作する野球ゲームを作成した．実装にはwokwi/BaseBall.inoとwokwi/diagram.jsonを用いた．
-
-製作したピッチャー側とバッター側のサーボ機構を図\ref{fig:pitcher}，図\ref{fig:batter}に示す．
-\begin{figure}[htbp]
-\begin{minipage}{0.48\hsize}
-\centering
-\includegraphics[width=0.95\hsize]{../images/pitcher.png}
-\caption{\label{fig:pitcher}ピッチャー側のサーボ機構}
-\end{minipage}
-\begin{minipage}{0.48\hsize}
-\centering
-\includegraphics[width=0.95\hsize]{../images/batter.png}
-\caption{\label{fig:batter}バッター側のサーボ機構}
-\end{minipage}
-\end{figure}
+Arduino Uno，アナログジョイスティック，サーボモーター2台を用いて，投手側のサーボがランダムな間隔で投球動作を行い，打者側のサーボをジョイスティックで操作する野球ゲームを作成した．実装にはBaseBall/BaseBall.inoとBaseBall/diagram.jsonを用いた．
 
 \subsection{システムの構成}
 投球操作を受け付けると，投手側サーボは2〜10秒のランダムな待ち時間の後，90度から0度へ動いてから90度に戻る．投手側が戻った後は，ボールが飛ぶ時間として600ミリ秒待機し，次の投球操作を待つ．実際のボールの検知や軌道計算は行わず，サーボの動作と待ち時間で投球を表現する．
 
 ジョイスティックのX軸を打者側サーボの角度操作に用いる．X軸の読み取り値に応じて目標角度を0〜180度の範囲で変化させ，中央付近では90度を保つ．入力値は約1ミリ秒ごとに読み取り，サーボを目標角度へ追従させる．打者側の自動スイングは行わず，プレイヤーがスティックを左右に動かして打者の向きを調整する．
 
-\subsection{ジョイスティックの操作と挙動}
-ジョイスティックのX軸は打者側サーボの角度を連続的に調整する．読み取り値が492未満の場合は0〜492を0〜90度に，532より大きい場合は532〜1023を90〜180度に対応させる．492〜532の範囲では目標角度を90度とし，スティックを中央に戻すと打者側も中央位置に戻る．この中央の不感帯により，スティックがわずかに揺れても角度が変わりにくくなる．
-
-Y軸は投球と操作方向の切り替えに使う．Y軸を下方向（読み取り値100未満）へ倒すと投球を開始し，2〜10秒後に投手側サーボが動作する．Y軸を上方向（923より大きい値）へ倒すと，X軸と打者角度の対応を反転する．どちらの操作もスティックを中央付近（450〜575）へ戻すと再度入力できる．そのため，Y軸は倒したままでは連続操作されず，中央へ戻してから次の操作を行う．
-
-ジョイスティックの2軸を使うことで，打者角度の連続調整と投球・方向反転の指示を別々に行える．角度はシリアルモニター（9600 baud）にも500ミリ秒ごとに表示されるため，入力値と制御結果を確認できる．
-
 \subsection{スタジアムの設置予定地}
-野球ゲームのフィールドとして，段ボールで囲いを作ったスタジアム模型を用意した．図\ref{fig:stadium}に示すように，中央のプレー面を囲む構造とし，今後，ボールと2台のサーボを配置して動作を確認する予定である．サーボの取り付け位置や角度は，ボールが打者側へ移動しやすいよう模型に合わせて調整する．
+野球ゲームのフィールドとして，ピザの箱を使ったスタジアム模型を用意した．図\ref{fig:stadium}に示すように，中央のプレー面を囲む構造とし，今後，ボールと2台のサーボを配置して動作を確認する予定である．サーボの取り付け位置や角度は，ボールが打者側へ移動しやすいよう模型に合わせて調整する．
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{FigStadium.png}
+\includegraphics[width=0.72\textwidth]{../images/prestadium.png}
 \caption{\label{fig:stadium}野球ゲームのスタジアム設置予定地}
 \end{figure}
 
@@ -178,21 +413,32 @@ D6 & 投手側サーボの信号線\\
 \hline
 D5 & 打者側サーボの信号線\\
 \hline
+\hline
+\hline
+D6 & 投手側サーボの信号線\\
+\hline
 5V，GND & ジョイスティックの電源\\
 \hline
 \end{tabular}
 \end{table}
 
-Wokwiを用いて回路配線と動作をシミュレーションした\cite{Wokwi}．実機でサーボ2台を動かす場合は電流不足によるリセットを避けるため，サーボ用の外部電源を使い，ArduinoとGNDを共通にする．
+Wokwiを用いて回路配線と動作をシミュレーションした\cite{BaseBall}．実機でサーボ2台を動かす場合は電流不足によるリセットを避けるため，サーボ用の外部電源を使い，ArduinoとGNDを共通にする．
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.72\textwidth]{../images/diagram.png}
-\caption{\label{fig:wokwi}Wokwi上の野球ゲーム配線図}
+\caption{\label{fig:BaseBall}Wokwi上の野球ゲーム配線図}
 \end{figure}
 
-ジョイスティックの各方向に割り当てた操作を図\ref{fig:controller}に示す．
-\begin{figure}[htbp]
+\subsection{ジョイスティックの操作と挙動}
+ジョイスティックのX軸は打者側サーボの角度を連続的に調整する．読み取り値が492未満の場合は0〜492を0〜90度に，532より大きい場合は532〜1023を90〜180度に対応させる．492〜532の範囲では目標角度を90度とし，スティックを中央に戻すと打者側も中央位置に戻る．この中央の不感帯により，スティックがわずかに揺れても角度が変わりにくくなる．
+
+Y軸は投球と操作方向の切り替えに使う．Y軸を下方向（読み取り値100未満）へ倒すと投球を開始し，2〜10秒後に投手側サーボが動作する．Y軸を上方向（923より大きい値）へ倒すと，X軸と打者角度の対応を反転する．どちらの操作もスティックを中央付近（450〜575）へ戻すと再度入力できる．そのため，Y軸は倒したままでは連続操作されず，中央へ戻してから次の操作を行う．
+
+ジョイスティックの2軸を使うことで，打者角度の連続調整と投球・方向反転の指示を別々に行える．角度はシリアルモニター（9600 baud）にも500ミリ秒ごとに表示されるため，入力値と制御結果を確認できる．
+
+ジョイスティックの各方向に割り当てた操作を図\ref{fig:controller}に示す(手書きの図を基にGeminiが生成)．
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.9\textwidth]{../images/controler.png}
 \caption{\label{fig:controller}ジョイスティックの操作説明図}
@@ -201,19 +447,33 @@ Wokwiを用いて回路配線と動作をシミュレーションした\cite{Wok
 \subsection{プログラムの動作}
 プログラムは，投球指示待ち，投球までの待ち時間，投手側サーボの往復動作，ボールの飛行待ちを状態として管理する．投手側サーボは90度から0度へ10度ずつ5ミリ秒間隔で移動し，その後90度へ戻る．打者側サーボはX軸の値を読み取って目標角度を更新し，1度ずつ目標角度に近づける．投球指示はY軸を下方向へ倒すか，シリアルモニターから改行付きでGOを送ることで行う．Y軸上方向の操作またはREVERSEコマンドでX軸とサーボ角度の対応を反転できる．シリアルモニターからSTOPを送ると一時停止し，STARTを送ると停止中の経過時間を考慮して再開する．
 
+製作したピッチャー側とバッター側のサーボ機構を図\ref{fig:pitcher}，図\ref{fig:batter}に示す．
+\begin{figure}[H]
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.95\hsize]{../images/pitcher.png}
+\caption{\label{fig:pitcher}ピッチャー側のサーボ機構}
+\end{minipage}
+\begin{minipage}{0.48\hsize}
+\centering
+\includegraphics[width=0.95\hsize]{../images/batter.jpg}
+\caption{\label{fig:batter}バッター側のサーボ機構}
+\end{minipage}
+\end{figure}
+
 \subsection{プログラムリスト}
 以下に，野球ゲームで使用したBaseBall.inoの全コードを示す．
 
-\lstinputlisting[language=C,caption={野球ゲームプログラム},basicstyle=\ttfamily\scriptsize]{../wokwi/BaseBall.ino}
+\lstinputlisting[language=C,caption={野球ゲームプログラム},basicstyle=\ttfamily\scriptsize]{../BaseBall/BaseBall.ino}
 
 \clearpage
 \subsection{動作確認と考察}
-打者側サーボは投球中もX軸の操作に追従するため，プレイヤーは投球を待つ間に打者の向きを調整できる．スティックの中心値には個体差やシミュレータ上の揺れがあるため，492〜532の中央不感帯を設け，さらにY軸の操作後は中央付近へ戻るまで再入力を受け付けないようにした．このヒステリシスにより，閾値付近で投球や方向反転が繰り返し発生することを抑えている．なお，本システムは実際のボールを検知しないため，600ミリ秒の飛行時間中に打球判定は行わない．
+打者側サーボは投球中もX軸の操作に追従するため，プレイヤーは投球を待つ間に打者の向きを調整できる．スティックの中心値には個体差やシミュレータ上の揺れがあるため，492〜532の中央不感帯を設け，さらにY軸の操作後は中央付近へ戻るまで再入力を受け付けないようにした．これがないときは，投球や方向反転が意図せず繰り返し発生することが頻発したためこのような対策を講じた．
 
 完成したスタジアムを図\ref{fig:stadium-complete}に示す．
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
-\includegraphics[width=0.9\textwidth]{../images/stadium.png}
+\includegraphics[width=0.9\textwidth]{../images/stadium.jpg}
 \caption{\label{fig:stadium-complete}完成した野球ゲームのスタジアム}
 \end{figure}
 
@@ -222,14 +482,14 @@ Wokwiを用いて回路配線と動作をシミュレーションした\cite{Wok
 Arduinoを用いてフィジカルコンピューティングを行った．課題1では光量センサーの読み取り値に応じてサーボモーターの角度を変化させ，課題2ではジョイスティックのX軸で打者側サーボを操作し，Y軸で投球と操作方向の反転を指示する野球ゲームを作成した．2軸の入力を役割ごとに分け，入力の中央付近に不感帯を設けることで，直感的な操作と安定した制御を実現した．
 
 \section*{感想}
-これまではプログラムを組んでOS上で実行するだけであったが，実際に物理的な動きに反映させたのは初めてであった．実際にサーボモーターや導線に触れたり，配線図を書いてみたりと，モノづくり的な視野を広げるのにいい機会になった．
+これまではプログラムを組んでOS上で実行するだけであったが，実際に物理的な動きに反映させたのは初めてであった．実際にサーボモーターや導線に触れたり，配線図を書いてみたりと，モノづくり的な視野を広げるのにいい機会になった．ここから実物を使うプログラムでのUIの作り方を学ぶことができた．
 
 \bibliographystyle{unsrt}
 \begin{thebibliography}{9}
 \bibitem{HP}
 情報工学総合演習課題Cサポートページ(WebClass),参照2019年10月24日．
 
-\bibitem{Wokwi}
+\bibitem{BaseBall}
 Wokwi, “Wokwi Online Simulator,” https://wokwi.com/,参照2026年12月3日．
 \end{thebibliography}
 
